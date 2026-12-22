@@ -1,0 +1,48 @@
+Repères;Quantité;Valeur;Empreinte
+C1;1;47 µF / 35 V;CP_Elec_6.3x7.7
+C2;1;10 µF / 50 V X7R;C_1206_3216Metric
+C4 C7;2;100 nF;C_0603_1608Metric
+C5 C6;2;22 µF / 16 V X7R;C_1206_3216Metric
+C8;1;0 R (ou 100 pF, voir README);C_0603_1608Metric
+C9;1;100 nF (option);C_0603_1608Metric
+C10;1;100 pF (option);C_0603_1608Metric
+D2 D3;2;B5819W;D_SOD-123
+D4;1;TVS SMBJ15A;D_SMB
+F1;1;PTC 0,75 A / 30 V;Fuse_1812_4532Metric
+FB1;1;Ferrite 1206 600R 2A;L_1206_3216Metric
+H3 H4 H5 H6;4;Entretoise CMS M3 H2,5;Mounting_Wuerth_WA-SMSI-M3_H2.5mm_9774025360
+J1;1;Embase 2x10 P2.0 CMS détrompée;
+J2;1;Report nappe 2x10 P2.54 (option);PinHeader_2x10_P2.54mm_Vertical_SMD
+J3;1;JST XH S4B-XH-SM4-TB : 3V3 GND SCL SDA;JST_XH_S4B-XH-SM4-TB_1x04-1MP_P2.50mm_Horizontal
+J4;1;SMB antenne GPS;SMB_Jack_Vertical
+J5;1;U.FL vers module GPS;U.FL_Hirose_U.FL-R-SMT-1_Vertical
+J6;1;SMB parking GSM (non relié);SMB_Jack_Vertical
+J7;1;GPS : GND TX RX 5V;PinHeader_1x04_P2.54mm_Vertical_SMD_Pin1Left
+J10;1;D1 mini ESP32 : RST SVP 26 18 19 23 5 3V3;PinHeader_1x08_P2.54mm_Vertical_SMD_Pin1Left
+J11;1;D1 mini ESP32 : TXD RXD 22 21 17 16 GND 5V;PinHeader_1x08_P2.54mm_Vertical_SMD_Pin1Left
+J12;1;C3 Zero : 5V GND 3V3 GP0 GP1 GP2 GP3 GP4 GP5;PinHeader_1x09_P2.54mm_Vertical_SMD_Pin1Left
+J13;1;C3 Zero : rangée droite (maintien mécanique);PinHeader_1x09_P2.54mm_Vertical_SMD_Pin1Left
+JP4;1;3V3 -> nappe 17/18;SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm
+JP5;1;3V3 -> antenne;SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm
+L1;1;10 µH 3 A (SRN6045TA-100M);L_Bourns_SRN6045TA
+L2;1;27 nH (option polarisation);L_0603_1608Metric
+LED1;1;LED verte (12 V);LED_0805_2012Metric
+LED2;1;LED verte (5 V);LED_0805_2012Metric
+R1 R5;2;100 k 1 %;R_0805_2012Metric
+R2;1;13,3 k 1 %;R_0805_2012Metric
+R3;1;10 k;R_0805_2012Metric
+R4;1;2,2 k;R_0805_2012Metric
+R6;1;10 k 1 %;R_0805_2012Metric
+R7;1;100 R;R_0805_2012Metric
+R8;1;470 R;R_0805_2012Metric
+R9 R10;2;1 k;R_0805_2012Metric
+R12 R13 R14;3;100 k;R_0805_2012Metric
+R15 R16 R17;3;10 k (non monté);R_0805_2012Metric
+R20;1;10 R (option);R_0805_2012Metric
+TP1;1;+12V;TestPoint_Pad_D2.0mm
+TP2;1;+5V;TestPoint_Pad_D2.0mm
+TP3;1;+3V3;TestPoint_Pad_D2.0mm
+TP4;1;GND;TestPoint_Pad_D2.0mm
+TP5;1;Nappe 17/18;TestPoint_Pad_D1.5mm
+TP6;1;C3 GP2;TestPoint_Pad_D1.5mm
+U1;1;TPS54302DDCR;SOT-23-6

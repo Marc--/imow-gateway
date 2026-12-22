@@ -1,0 +1,1038 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1014">
+<title>iMOW — Pilotage</title>
+<meta name="claude:search" content="Interface web de pilotage pour tondeuse robot, servie par une passerelle ESP32 qui remplace un module de communication 2G obsolète. Onglets : pilotage (démarrer, retour base, batterie, signal), réglages de la tondeuse modifiables (tonte, points de départ, installation, sécurité), plan de tonte hebdomadaire éditable, carte locale du GPS, statistiques et diagnostic du lien série (état de session, compteurs, journal des trames). Tableau de bord sombre pensé pour téléphone. Un simulateur intégré l'anime hors connexion.">
+<style>
+  :root{
+    --bg:#0e1014; --bg2:#12151b;
+    --card:#191d25; --card2:#1f242e; --edge:#2a303b;
+    --ink:#eef1f6; --ink2:#9aa4b2; --ink3:#6b7482;
+    --accent:#338ced; --accent-ink:#bcd9fb;
+    --good:#0aac23; --warn:#fbb315; --serious:#f18a59; --crit:#dc3c3d;
+    --radius:20px; --shadow:0 10px 30px rgba(0,0,0,.45);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0}
+  body{
+    font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    color:var(--ink); background:
+      radial-gradient(1200px 600px at 50% -10%, #1a2130 0%, transparent 60%),
+      linear-gradient(180deg,#0e1014,#0b0d11 60%);
+    min-height:100dvh;
+    padding:max(14px,env(safe-area-inset-top)) 14px calc(84px + env(safe-area-inset-bottom));
+  }
+  .wrap{max-width:480px;margin:0 auto}
+  h2.vtitle{font-size:15px;color:var(--ink2);text-transform:uppercase;letter-spacing:.8px;margin:22px 2px 10px;font-weight:700}
+
+  /* top bar */
+  .top{display:flex;align-items:center;gap:10px;margin:4px 2px 16px}
+  .brand{font-weight:800;letter-spacing:.5px;font-size:20px;display:flex;align-items:center;gap:9px}
+  .brand .dot{width:9px;height:9px;border-radius:50%;background:var(--good);box-shadow:0 0 0 0 var(--good);animation:pulse 2.4s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 #0aac2355}70%{box-shadow:0 0 0 9px #0aac2300}100%{box-shadow:0 0 0 0 #0aac2300}}
+  .chips{margin-left:auto;display:flex;gap:6px}
+  .chip{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--ink2);background:var(--card);
+    border:1px solid var(--edge);padding:5px 9px;border-radius:999px}
+  .chip svg{width:14px;height:14px}
+  .chip svg{color:var(--good)}
+  .chip.off{color:var(--ink3)}
+  .chip.off svg{color:var(--crit)}
+
+  /* generic card */
+  .card{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--edge);
+    border-radius:var(--radius);box-shadow:var(--shadow)}
+
+  /* hero */
+  .hero{padding:20px 18px;position:relative;overflow:hidden}
+  .hero .glow{position:absolute;inset:-40% -20% auto -20%;height:220px;filter:blur(40px);opacity:.25;
+    background:radial-gradient(closest-side,var(--accent),transparent);transition:background .6s}
+  .scene{display:flex;align-items:center;gap:18px;position:relative}
+  .stage{width:118px;height:118px;flex:0 0 auto;border-radius:18px;position:relative;
+    background:
+      radial-gradient(60px 60px at 50% 120%, #15351c, transparent 70%),
+      repeating-linear-gradient(135deg,#14301b 0 7px,#122a18 7px 14px);
+    border:1px solid #1d3a24;overflow:hidden}
+  .stage .mower{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:66px;height:66px}
+  .statewrap{min-width:0}
+  .state-label{font-size:13px;color:var(--ink2);text-transform:uppercase;letter-spacing:.8px;margin-bottom:3px}
+  .state-big{font-size:26px;font-weight:800;line-height:1.1;display:flex;align-items:center;gap:9px}
+  .state-big .sdot{width:11px;height:11px;border-radius:50%;flex:0 0 auto;background:var(--ink3)}
+  .state-sub{color:var(--ink2);font-size:13.5px;margin-top:7px;min-height:18px}
+  .ring{position:relative;width:64px;height:64px;flex:0 0 auto;margin-left:auto}
+  .ring svg{transform:rotate(-90deg)}
+  .ring .val{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700}
+  .ring .unit{font-size:9px;color:var(--ink3);font-weight:600}
+
+  /* actions */
+  .actions{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin:16px 0}
+  .btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+    border:1px solid var(--edge);background:var(--card);color:var(--ink);border-radius:16px;
+    padding:16px 10px;font-size:15px;font-weight:650;cursor:pointer;transition:transform .08s,background .15s;min-height:84px}
+  .btn svg{width:26px;height:26px}
+  .btn:active{transform:scale(.96);background:var(--card2)}
+  .btn.primary{grid-column:1/-1;background:linear-gradient(180deg,#2f82df,#2670c6);border-color:#3b8ff0;color:#fff}
+  .btn.home{color:var(--accent-ink)} .btn.home svg{color:var(--accent)}
+  .btn[disabled]{opacity:.45;pointer-events:none}
+
+  /* tiles */
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+  .tile{background:var(--card);border:1px solid var(--edge);border-radius:16px;padding:13px 14px}
+  .tile .k{font-size:12px;color:var(--ink2);display:flex;align-items:center;gap:6px}
+  .tile .k svg{width:14px;height:14px;color:var(--ink3)}
+  .tile .v{font-size:21px;font-weight:750;margin-top:7px;display:flex;align-items:baseline;gap:5px}
+  .tile .v small{font-size:12px;color:var(--ink3);font-weight:600}
+  .bars{display:inline-flex;gap:3px;align-items:flex-end;height:18px}
+  .bars i{width:5px;background:var(--ink3);border-radius:2px;opacity:.35}
+  .bars i.on{opacity:1;background:var(--good)}
+  .bars i:nth-child(1){height:6px}.bars i:nth-child(2){height:10px}
+  .bars i:nth-child(3){height:14px}.bars i:nth-child(4){height:18px}
+
+  /* log */
+  .log{margin-top:11px;overflow:hidden}
+  .log h3{margin:0;padding:12px 14px;font-size:12px;color:var(--ink2);text-transform:uppercase;letter-spacing:.7px;
+    border-bottom:1px solid var(--edge);display:flex;align-items:center;gap:7px}
+  .log ul{list-style:none;margin:0;padding:4px 0;max-height:168px;overflow:auto}
+  .log li{display:flex;gap:10px;padding:7px 14px;font-size:13px;align-items:center}
+  .log li .t{color:var(--ink3);font-variant-numeric:tabular-nums;font-size:11px;flex:0 0 auto;width:52px}
+  .log li .d{width:7px;height:7px;border-radius:50%;flex:0 0 auto;background:var(--ink3)}
+  .log li .m{color:var(--ink2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* views */
+  .view{display:none}.view.active{display:block;animation:fade .25s}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+  /* banner */
+  .banner{display:flex;gap:11px;align-items:flex-start;background:#241c0f;border:1px solid #4a3a16;
+    color:#f3d79a;border-radius:14px;padding:12px 14px;font-size:13px;line-height:1.45;margin-bottom:14px}
+  .banner svg{width:18px;height:18px;flex:0 0 auto;color:var(--warn);margin-top:1px}
+
+  /* réglages modifiables */
+  .seg button[disabled]{opacity:.45;pointer-events:none}
+  .hint{font-size:11.5px;color:var(--ink3);margin-top:8px;line-height:1.45}
+  .res{display:none;align-items:flex-start;gap:7px;font-size:12px;color:var(--ink2);margin-top:9px;line-height:1.4}
+  .res.show{display:flex}
+  .res i{width:8px;height:8px;border-radius:50%;flex:0 0 auto;margin-top:4px;background:var(--ink3)}
+  .res.ok i{background:var(--good)} .res.warn i{background:var(--warn)} .res.bad i{background:var(--crit)}
+  .res.run i{background:var(--accent);animation:pulse 1.2s infinite}
+  .fld{background:var(--card2);border:1px solid var(--edge);color:var(--ink);border-radius:9px;padding:8px 9px;
+    font:inherit;font-size:14px;min-width:0;color-scheme:dark}
+  .fld:disabled{opacity:.5}
+  .fld.err{border-color:var(--crit)}
+  .inl{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+  .tbl input.fld,.tbl select.fld{width:76px;text-align:right;padding:6px 7px}
+  .sbtn.go{background:var(--accent);border-color:#3b8ff0;color:#fff}
+  .sbtn.del{color:#ffb4b4;padding:8px 10px}
+  .pday{padding:10px 14px;border-top:1px solid var(--edge)}
+  .pday .dn{font-size:12px;color:var(--ink2);font-weight:700;margin-bottom:7px;display:flex;justify-content:space-between;align-items:center}
+  .pslot{display:flex;gap:7px;align-items:center;margin-bottom:7px;flex-wrap:wrap}
+  .pslot label{font-size:12px;color:var(--ink2);display:flex;align-items:center;gap:5px}
+  .pslot input[type=time]{width:104px}
+
+  /* segmented */
+  .seg{display:flex;background:var(--card2);border:1px solid var(--edge);border-radius:12px;padding:4px;gap:4px}
+  .seg button{flex:1;border:none;background:none;color:var(--ink2);padding:9px;border-radius:9px;font-size:13px;font-weight:650;cursor:pointer}
+  .seg button.on{background:var(--accent);color:#fff}
+  .row{padding:14px 16px;border-bottom:1px solid var(--edge)}
+  .row:last-child{border-bottom:none}
+  .row .rk{font-size:13px;color:var(--ink2);margin-bottom:9px;display:flex;justify-content:space-between}
+  .row .rk b{color:var(--ink);font-weight:700}
+
+  /* weekly schedule */
+  .sched{display:grid;grid-template-columns:34px 1fr;gap:6px;padding:14px}
+  .sched .day{font-size:12px;color:var(--ink2);display:flex;align-items:center}
+  .track{position:relative;height:22px;border-radius:5px;overflow:hidden;background:#161b22;
+    background-image:linear-gradient(90deg,#11141a 1px,transparent 1px);background-size:25% 100%}
+  .track b{position:absolute;top:0;bottom:0;min-width:2px;background:var(--accent);border-radius:2px}
+  .track b.off{background:#39445a}
+  .plantxt{padding:0 16px 14px;font-size:12px;color:var(--ink2);line-height:1.7}
+  .plantxt span{color:var(--ink3);display:inline-block;width:34px}
+
+  /* listes clef / valeur (réglages lus, diagnostic) */
+  .kv{display:flex;justify-content:space-between;gap:14px;padding:11px 16px;border-bottom:1px solid var(--edge);font-size:14px}
+  .kv:last-child{border-bottom:none}
+  .kv .kk{color:var(--ink2)} .kv .vv{font-weight:650;text-align:right;min-width:0;overflow-wrap:anywhere}
+  .tbl{width:100%;border-collapse:collapse;font-size:13px}
+  .tbl th,.tbl td{padding:9px 12px;text-align:right;border-bottom:1px solid var(--edge)}
+  .tbl th{color:var(--ink2);font-weight:600;font-size:12px} .tbl tr:last-child td{border-bottom:none}
+  .tbl th:first-child,.tbl td:first-child{text-align:left}
+
+  /* diagnostic */
+  .tools{display:flex;gap:9px;flex-wrap:wrap;padding:12px 14px;align-items:center}
+  .sbtn{border:1px solid var(--edge);background:var(--card);color:var(--ink);border-radius:10px;padding:9px 12px;
+    font-size:13px;font-weight:650;cursor:pointer;text-decoration:none}
+  .sbtn[disabled]{opacity:.45;pointer-events:none}
+  #diagLog{margin:0;padding:10px 12px;max-height:340px;overflow:auto;font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    color:var(--ink2);white-space:pre-wrap;overflow-wrap:anywhere;border-top:1px solid var(--edge)}
+  .axis{display:grid;grid-template-columns:repeat(4,1fr);font-size:10px;color:var(--ink3);margin:2px 0 0 40px}
+
+  /* map */
+  .mapwrap{padding:12px}
+  #map,#mapSvg{height:280px;border-radius:14px;overflow:hidden;background:#0e1a12;border:1px solid #1d3a24}
+  #map{display:none} #mapSvg{display:block;width:100%}
+  .leaflet-container{background:#0e1a12}
+  .legend{display:flex;gap:16px;justify-content:center;font-size:12px;color:var(--ink2);margin-top:10px;flex-wrap:wrap}
+  .legend span{display:flex;align-items:center;gap:6px}
+  .legend .mk{width:10px;height:10px;border-radius:50%}
+
+  /* weather */
+  .wx{display:flex;gap:9px;overflow-x:auto;padding:14px;scroll-snap-type:x mandatory}
+  .wx .d{scroll-snap-align:start;min-width:66px;flex:0 0 auto;background:var(--card2);border:1px solid var(--edge);
+    border-radius:14px;padding:11px 8px;text-align:center}
+  .wx .d .dn{font-size:11px;color:var(--ink2);text-transform:uppercase}
+  .wx .d .ic{font-size:24px;margin:6px 0}
+  .wx .d .tp{font-size:14px;font-weight:700}
+  .wx .d .tp small{color:var(--ink3);font-weight:500}
+  .wx .d .rn{font-size:11px;color:var(--accent-ink);margin-top:3px}
+
+  /* bar chart (stats) */
+  .chart{padding:16px 14px}
+  .chart svg{width:100%;height:auto;overflow:visible}
+  .srclbl{fill:var(--ink3);font-size:9px}
+
+  .foot{text-align:center;color:var(--ink3);font-size:11px;margin-top:18px;line-height:1.5}
+  .src{color:var(--ink3);font-size:11px;padding:0 16px 14px;text-align:center}
+
+  /* bottom nav */
+  .nav{position:fixed;left:0;right:0;bottom:0;z-index:8;display:flex;justify-content:center;
+    padding:8px 10px calc(8px + env(safe-area-inset-bottom));
+    background:linear-gradient(180deg,transparent,#0b0d11 40%)}
+  .nav .bar{display:flex;gap:2px;background:#161a22;border:1px solid var(--edge);border-radius:18px;padding:5px;
+    box-shadow:var(--shadow);max-width:480px;width:100%}
+  .nav a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 2px;border-radius:13px;
+    color:var(--ink3);text-decoration:none;font-size:10px;font-weight:600}
+  .nav a svg{width:21px;height:21px}
+  .nav a.on{color:var(--accent);background:#1c2634}
+
+  .toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);
+    background:#232a36;border:1px solid var(--edge);color:var(--ink);padding:10px 16px;border-radius:12px;
+    box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:.25s;font-size:14px;z-index:9}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .spin{animation:spin 1.1s linear infinite;transform-origin:center}
+  @keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body data-palette="#338ced,#0aac23,#fbb315,#dc3c3d">
+<div class="wrap">
+
+  <div class="top">
+    <div class="brand"><span class="dot" id="brandDot"></span> iMOW</div>
+    <div class="chips">
+      <div class="chip" id="chWifi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1" fill="currentColor" stroke="none"/></svg><span>Wi-Fi</span></div>
+      <div class="chip" id="chCom"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg><span>COM</span></div>
+    </div>
+  </div>
+
+  <!-- ============ PILOTAGE ============ -->
+  <section class="view" id="v-pilotage">
+    <div class="banner" id="modeBanner" style="display:none">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16.5h.01"/></svg>
+      <div id="modeTxt"></div>
+    </div>
+    <div class="card hero">
+      <div class="glow" id="glow"></div>
+      <div class="scene">
+        <div class="stage">
+          <div class="mower">
+            <svg viewBox="0 0 100 100" width="66" height="66">
+              <rect x="22" y="14" width="56" height="72" rx="16" fill="#2a3240" stroke="#3a4555" stroke-width="2"/>
+              <rect x="16" y="26" width="8" height="18" rx="3" fill="#161b22"/>
+              <rect x="76" y="26" width="8" height="18" rx="3" fill="#161b22"/>
+              <rect x="16" y="56" width="8" height="18" rx="3" fill="#161b22"/>
+              <rect x="76" y="56" width="8" height="18" rx="3" fill="#161b22"/>
+              <rect x="34" y="20" width="32" height="10" rx="4" fill="#1d2430"/>
+              <circle cx="50" cy="56" r="17" fill="#202733" stroke="#39445a" stroke-width="2"/>
+              <g id="bladeSpin">
+                <rect x="48.5" y="40" width="3" height="32" rx="1.5" fill="#55a2ff"/>
+                <rect x="34" y="54.5" width="32" height="3" rx="1.5" fill="#55a2ff"/>
+              </g>
+              <circle cx="50" cy="56" r="3" fill="#8fc0ff"/>
+              <circle cx="50" cy="20" r="2.4" fill="#0aac23" id="mowerLed"/>
+            </svg>
+          </div>
+        </div>
+        <div class="statewrap">
+          <div class="state-label">État</div>
+          <div class="state-big"><span class="sdot" id="sdot"></span><span id="stateBig">—</span></div>
+          <div class="state-sub" id="stateSub"></div>
+        </div>
+        <div class="ring" id="ring">
+          <svg width="64" height="64" viewBox="0 0 64 64">
+            <circle cx="32" cy="32" r="27" fill="none" stroke="#2a303b" stroke-width="7"/>
+            <circle id="ringArc" cx="32" cy="32" r="27" fill="none" stroke="var(--good)" stroke-width="7"
+                    stroke-linecap="round" stroke-dasharray="169.6" stroke-dashoffset="169.6"
+                    style="transition:stroke-dashoffset .7s ease,stroke .4s"/>
+          </svg>
+          <div class="val"><span id="battVal">--</span><span class="unit">%</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="btn primary" id="btnStart" onclick="cmd('start_mow')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="7 5 19 12 7 19 7 5" fill="currentColor" stroke="none"/></svg>
+        Démarrer la tonte
+      </button>
+      <button class="btn home" id="btnHome" onclick="cmd('go_home')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/></svg>
+        Retour à la base
+      </button>
+    </div>
+
+    <div class="grid">
+      <div class="tile">
+        <div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 10v4" stroke-linecap="round"/></svg> Batterie</div>
+        <div class="v"><span id="tBatt">--</span><small>%</small></div>
+      </div>
+      <div class="tile">
+        <div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1" fill="currentColor" stroke="none"/></svg> Signal Wi-Fi</div>
+        <div class="v"><span class="bars" id="tBars"><i></i><i></i><i></i><i></i></span> <small id="tDbm" style="font-size:12px;color:var(--ink3);font-weight:600"></small></div>
+      </div>
+      <div class="tile">
+        <div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> Passerelle allumée</div>
+        <div class="v" style="font-size:18px"><span id="tUp">—</span></div>
+      </div>
+      <div class="tile">
+        <div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg> Défaut</div>
+        <div class="v" style="font-size:16px"><span id="tErr">Aucun</span></div>
+      </div>
+    </div>
+
+    <div class="card log">
+      <h3><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h12"/></svg> Journal</h3>
+      <ul id="logList"></ul>
+    </div>
+  </section>
+
+  <!-- ============ RÉGLAGES ============ -->
+  <section class="view" id="v-reglages">
+    <div class="banner" id="setBanner" style="display:none;margin-top:14px">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16h.01"/></svg>
+      <div id="setBannerTxt"></div>
+    </div>
+
+    <h2 class="vtitle">Tonte</h2>
+    <div class="card" id="fam-tonte"></div>
+
+    <h2 class="vtitle">Plan de tonte</h2>
+    <div class="card" id="fam-plan"></div>
+    <div class="src">Les temps actifs de chaque jour se modifient dans l'onglet <a href="#programme" style="color:var(--accent-ink)">Programme</a>.</div>
+
+    <h2 class="vtitle">Points de départ</h2>
+    <div class="card" id="spBox"></div>
+    <div class="src">Distance le long du fil depuis la station, part des départs faits à ce point (le reste part de la station), rayon de tonte autour du point (0 = sans limite). Les trois tableaux (0x4010, 0x4011, 0x4012) sont écrits l'un après l'autre.</div>
+
+    <h2 class="vtitle">Installation</h2>
+    <div class="card" id="fam-install"></div>
+
+    <h2 class="vtitle">Sécurité</h2>
+    <div class="card" id="fam-secu"></div>
+    <div class="src">Le code PIN n'est jamais lu, affiché ni modifié par la passerelle. Le blocage de l'appareil (0x3201) n'est pas proposé : ses valeurs ne sont pas établies.</div>
+
+    <div class="src" style="margin-top:14px">Chaque modification est relue sur la tondeuse juste après l'écriture : le résultat s'affiche sous le réglage, et le détail des trames dans l'onglet Diag. Une écriture refusée n'est jamais renvoyée automatiquement.</div>
+  </section>
+
+  <!-- ============ PROGRAMME ============ -->
+  <section class="view" id="v-programme">
+    <h2 class="vtitle">Plan de tonte</h2>
+    <div class="card">
+      <div class="axis"><span>0h</span><span>6h</span><span>12h</span><span>18h</span></div>
+      <div class="sched" id="sched"></div>
+      <div class="plantxt" id="planTxt"></div>
+    </div>
+    <div class="src">Lu sur la tondeuse (index 0x4000). Gris = temps actif désactivé.</div>
+
+    <h2 class="vtitle">Modifier le plan</h2>
+    <div class="card" id="planEd" style="padding:4px 0 0"></div>
+    <div class="src">Trois temps actifs par jour au plus, par pas de 10 minutes, sans chevauchement ; une fin à 00:00 vaut minuit. Le plan est réécrit en entier à partir du bloc relu sur la tondeuse : rien n'est envoyé si le plan a changé entre-temps.</div>
+
+    <h2 class="vtitle">Horloge</h2>
+    <div class="card" id="setList"></div>
+  </section>
+
+  <!-- ============ CARTE ============ -->
+  <section class="view" id="v-carte">
+    <h2 class="vtitle">Carte</h2>
+    <div class="card mapwrap">
+      <svg id="mapSvg" viewBox="0 0 300 280" preserveAspectRatio="xMidYMid meet"></svg>
+      <div id="map"></div>
+      <div id="mapNote" class="src" style="display:none;padding:10px 4px 0"></div>
+      <div class="legend">
+        <span><span class="mk" style="background:#2f7d46"></span> Zone GPS</span>
+        <span><span class="mk" style="background:#338ced"></span> Trajet</span>
+        <span><span class="mk" style="background:#55a2ff"></span> Position</span>
+      </div>
+    </div>
+    <div class="src" id="gpsTxt"></div>
+    <div class="tools" style="justify-content:center">
+      <button class="sbtn" id="btnOsm" onclick="askOsm()" style="display:none">Afficher un fond OpenStreetMap</button>
+    </div>
+    <div class="src">Fond de carte © OpenStreetMap, téléchargé par ce navigateur. Sans accès Internet, le tracé local est affiché à la place.</div>
+  </section>
+
+  <!-- ============ STATS / MÉTÉO ============ -->
+  <section class="view" id="v-stats">
+    <div id="wxBox" style="display:none">
+      <h2 class="vtitle">Météo</h2>
+      <div class="card"><div class="wx" id="wx"></div></div>
+    </div>
+
+    <h2 class="vtitle">Statistiques</h2>
+    <div class="grid">
+      <div class="tile"><div class="k">Démarrages de tonte</div><div class="v"><span id="stCyc">—</span></div></div>
+      <div class="tile"><div class="k">Lames</div><div class="v"><span id="stBlade">—</span><small>h</small></div></div>
+      <div class="tile" id="stAreaT" style="display:none"><div class="k">Surface tondue</div><div class="v"><span id="stArea">—</span><small>m²</small></div></div>
+      <div class="tile" id="stTimeT" style="display:none"><div class="k">Temps total</div><div class="v" style="font-size:18px"><span id="stTime">—</span></div></div>
+    </div>
+    <div class="card chart" id="chartBox" style="margin-top:11px;display:none">
+      <div style="font-size:12px;color:var(--ink2);text-transform:uppercase;letter-spacing:.7px;margin-bottom:12px">Tonte · 7 derniers jours (min)</div>
+      <svg id="barchart" viewBox="0 0 300 120"></svg>
+    </div>
+    <div class="src">Seuls les compteurs identifiés sur le bus sont affichés (démarrages : 0x040A, lames : 0x042D).</div>
+  </section>
+
+  <!-- ============ DIAGNOSTIC ============ -->
+  <section class="view" id="v-diag">
+    <h2 class="vtitle">Lien COM</h2>
+    <div class="card" id="diagList"></div>
+
+    <h2 class="vtitle">Journal des trames</h2>
+    <div class="card">
+      <div class="tools">
+        <div class="seg" id="segLog" style="flex:1;min-width:220px">
+          <button data-v="0" onclick="setLogLevel(0)">Événements</button>
+          <button data-v="1" onclick="setLogLevel(1)">Ouverture</button>
+          <button data-v="2" onclick="setLogLevel(2)">Tout</button>
+        </div>
+        <button class="sbtn" id="btnReopen" onclick="cmd('reopen')">Rouvrir la session</button>
+        <a class="sbtn" href="/log.txt" target="_blank" rel="noopener">log.txt</a>
+      </div>
+      <pre id="diagLog"></pre>
+    </div>
+    <div class="src">Mode actif : TX = émis par la passerelle, RX = reçu de la tondeuse. Écoute seule : A = tondeuse (broche 3 du connecteur), B = module d'origine (broche 4). Le code PIN (index 0x3000) est masqué. Le journal vit en mémoire : il est perdu au redémarrage.</div>
+  </section>
+
+  <div class="foot" id="foot">Passerelle iMOW · ESP32</div>
+</div>
+
+<!-- bottom nav -->
+<nav class="nav"><div class="bar">
+  <a href="#pilotage" data-v="pilotage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Pilotage</a>
+  <a href="#reglages" data-v="reglages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h8M16 6h4M4 12h2M10 12h10M4 18h10M18 18h2"/><circle cx="14" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></svg>Réglages</a>
+  <a href="#programme" data-v="programme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>Programme</a>
+  <a href="#carte" data-v="carte"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg>Carte</a>
+  <a href="#stats" data-v="stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16M8 16v-5M13 16V8M18 16v-7"/></svg>Stats</a>
+  <a href="#diag" data-v="diag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg>Diag</a>
+</div></nav>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ===========================================================================
+//  Contrat passerelle ESP32 (détail : README.md de ce dossier) :
+//    GET  /api/state        état complet (JSON)
+//    GET  /api/log?since=N  journal depuis la position N (texte, en-tête X-Log-Next)
+//    POST /api/cmd          { cmd: go_home | start_mow | reopen | log }
+//    POST /api/settings     { key, value | points | days + base, confirm }  (réglages de la tondeuse)
+//  Les réglages ne sont modifiables que si le firmware a été compilé avec
+//  IMOW_ENABLE_SETTINGS_WRITE 1 (settings.write dans l'état). Chaque écriture
+//  est relue par la passerelle ; son résultat revient dans settings.items.
+//  Hors connexion (fichier seul / aperçu), un simulateur anime tout.
+// ===========================================================================
+const STATES = {
+  docked:{fr:"À la base",sub:"En station",color:"var(--good)",glow:"var(--good)"},
+  charging:{fr:"En charge",sub:"Batterie en recharge",color:"var(--good)",glow:"var(--good)"},
+  mowing:{fr:"Tonte",sub:"Tonte ou déplacement en cours",color:"var(--accent)",glow:"var(--accent)"},
+  returning:{fr:"Retour base",sub:"Retour à la station",color:"var(--warn)",glow:"var(--warn)"},
+  paused:{fr:"En pause",sub:"Arrêt temporaire",color:"var(--ink2)",glow:"var(--ink3)"},
+  idle:{fr:"Au repos",sub:"Hors station, à l'arrêt",color:"var(--ink2)",glow:"var(--ink3)"},
+  stopped:{fr:"Arrêtée",sub:"STOP ou blocage",color:"var(--warn)",glow:"var(--warn)"},
+  error:{fr:"Défaut",sub:"Intervention requise",color:"var(--crit)",glow:"var(--crit)"},
+  unknown:{fr:"Inconnu",sub:"État non identifié",color:"var(--ink3)",glow:"var(--ink3)"},
+  offline:{fr:"Hors ligne",sub:"Tondeuse muette sur le bus COM",color:"var(--ink3)",glow:"var(--ink3)"},
+};
+const C=2*Math.PI*27;
+const DAYS=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
+let useSim=false, log=[], last=null;
+
+const $=id=>document.getElementById(id);
+function esc(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2600);}
+function fmtUp(s){if(s==null)return "—";const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h>0?h+" h "+String(m).padStart(2,'0'):m+" min";}
+function fmtMin(m){if(m==null)return "—";return Math.floor(m/60)+" h "+String(m%60).padStart(2,'0');}
+function yesNo(v){return v==null?'—':(v?'Oui':'Non');}
+function dash(v,unit){return (v==null||v==='')?'—':(v+(unit||''));}
+function battColor(b){return b<=15?"var(--crit)":b<=40?"var(--warn)":"var(--good)";}
+function dbmToLevel(d){return d>=-55?4:d>=-65?3:d>=-75?2:d>=-85?1:0;}
+function pushLog(m,k){const d=new Date();log.unshift({t:d.toTimeString().slice(0,8),m,k:k||'i'});log=log.slice(0,30);renderLog();}
+function renderLog(){const ul=$('logList');if(!ul)return;ul.innerHTML='';
+  const col={i:'var(--ink3)',ok:'var(--good)',cmd:'var(--accent)',err:'var(--crit)'};
+  log.forEach(e=>{const li=document.createElement('li');
+    li.innerHTML=`<span class="t">${e.t}</span><span class="d" style="background:${col[e.k]||col.i}"></span><span class="m">${esc(e.m)}</span>`;ul.appendChild(li);});}
+// Liste clef / valeur : rows = [[libellé, valeur], ...]
+function kvList(id,rows){const c=$(id);if(!c)return;
+  c.innerHTML=rows.map(r=>`<div class="kv"><span class="kk">${esc(r[0])}</span><span class="vv">${esc(r[1])}</span></div>`).join('');}
+
+// ---- routage par hash ----
+const VIEWS=['pilotage','reglages','programme','carte','stats','diag'];
+let curView='pilotage';
+function route(){let h=(location.hash||'#pilotage').slice(1);if(!VIEWS.includes(h))h='pilotage';
+  curView=h;
+  VIEWS.forEach(v=>{$('v-'+v).classList.toggle('active',v===h);});
+  document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===h));
+  if(h==='carte') mapShown();
+  if(h==='diag') pollLog();}
+window.addEventListener('hashchange',route);
+
+function render(s){
+  last=s;
+  const def=STATES[s.state]||STATES.unknown;
+  $('stateBig').textContent=def.fr;
+  let sub=s.error?("⚠ "+s.error):(s.state!=='offline'&&s.state_label?s.state_label:def.sub);
+  if(s.state_raw!=null&&s.state!=='offline'&&!s.error) sub+=' · code '+s.state_raw;
+  $('stateSub').textContent=sub;
+  $('sdot').style.background=def.color;
+  $('glow').style.background=`radial-gradient(closest-side, ${def.glow}, transparent)`;
+  $('brandDot').style.background=(s.wifi!==false)?'var(--good)':'var(--ink3)';
+  const b=(s.battery==null)?0:s.battery;
+  $('battVal').textContent=(s.battery==null)?'--':b;$('tBatt').textContent=(s.battery==null)?'--':b;
+  const arc=$('ringArc');arc.style.strokeDashoffset=C*(1-b/100);arc.style.stroke=battColor(b);
+  const lvl=s.rssi==null?0:Math.max(0,Math.min(4,s.rssi));
+  document.querySelectorAll('#tBars i').forEach((el,i)=>el.classList.toggle('on',i<lvl));
+  $('tDbm').textContent = s.rssi_dbm!=null ? (s.rssi_dbm+' dBm') : '';
+  $('tUp').textContent=fmtUp(s.uptime);
+  $('tErr').textContent=s.error?s.error:'Aucun connu';$('tErr').style.color=s.error?'var(--crit)':'var(--ink)';
+  setChip('chWifi',s.wifi!==false,s.rssi_dbm!=null?('Wi-Fi '+s.rssi_dbm+' dBm'):'Wi-Fi');
+  setChip('chCom',s.session!==false,s.listen_only?'Écoute':'COM');
+  const mowing=(s.state==='mowing');
+  $('bladeSpin').classList.toggle('spin',mowing);
+  $('mowerLed').setAttribute('fill',s.state==='error'?'#dc3c3d':mowing?'#55a2ff':'#0aac23');
+
+  // Boutons : actifs seulement si le firmware a été compilé pour émettre l'action.
+  const up=(s.session!==false);
+  $('btnStart').disabled=!(useSim||(s.start_mow&&up))||mowing||s.state==='error';
+  $('btnHome').disabled=!(useSim||(s.actions&&up));
+  $('btnHome').style.gridColumn='1/-1';
+  let note='';
+  if(s.listen_only) note="<b>Écoute seule.</b> La passerelle n'émet rien sur le bus : elle journalise les échanges entre la tondeuse et le module d'origine (onglet Diag). Les boutons sont inactifs.";
+  else if(!useSim&&!s.actions) note="<b>Lecture seule.</b> Les actions (retour base, tonte) ne sont pas compilées dans ce firmware (IMOW_ENABLE_ACTIONS 0).";
+  else if(!useSim&&!s.start_mow) note="<b>Retour base seulement.</b> Le démarrage de tonte n'est pas compilé (IMOW_ENABLE_START_MOW 0).";
+  if(s.mower&&s.mower.energy==='ECO') note+=(note?'<br>':'')+"<b>Mode d'énergie ECO.</b> La tondeuse coupe l'alimentation de la passerelle pendant ses phases de repos : elle devient alors injoignable (page, MQTT) jusqu'au prochain réveil. Pour rester joignable en permanence, choisir Standard (onglet Réglages ou panneau de la tondeuse).";
+  $('modeBanner').style.display=note?'flex':'none';$('modeTxt').innerHTML=note;
+
+  $('foot').textContent=(s.name||'Passerelle iMOW')+' · ESP32'+(s.version?' · v'+s.version:'')+(s.ip?' · '+s.ip:'')+(useSim?' · (démo)':'');
+  renderStats(s.stats||{});
+  $('wxBox').style.display=s.weather?'block':'none';
+  if(s.weather)renderWx(s.weather);
+  renderProgramme(s.mower||{});
+  renderSettings(s);
+  renderPlanEd(s);
+  renderMap(s.map||{},s.gps||{});
+  renderDiag(s);
+}
+function setChip(id,on,label){const c=$(id);c.classList.toggle('off',!on);c.querySelector('span').textContent=on?label:(label.split(' ')[0]+' coupé');}
+
+function renderStats(st){
+  $('stCyc').textContent=st.cycles??'—';$('stBlade').textContent=st.blade??'—';
+  $('stAreaT').style.display=st.area!=null?'':'none';$('stArea').textContent=st.area??'—';
+  $('stTimeT').style.display=st.time!=null?'':'none';$('stTime').textContent=fmtUp(st.time);
+  const svg=$('barchart');$('chartBox').style.display=st.week?'block':'none';
+  if(!svg||!st.week)return;
+  const W=300,H=120,pad=16,n=st.week.length,max=Math.max(...st.week,1);
+  const bw=(W-2*pad)/n*0.6, gap=(W-2*pad)/n;
+  const days=['L','M','M','J','V','S','D'];
+  let g='';
+  st.week.forEach((v,i)=>{const h=(H-28)*(v/max);const x=pad+i*gap+(gap-bw)/2;const y=H-20-h;
+    g+=`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="#338ced"/>`;
+    g+=`<text class="srclbl" x="${(x+bw/2).toFixed(1)}" y="${H-6}" text-anchor="middle">${days[i%7]}</text>`;});
+  svg.innerHTML=g;
+}
+function renderWx(w){const c=$('wx');c.innerHTML='';const ic={sun:'☀️',cloud:'⛅',rain:'🌧️',storm:'⛈️'};
+  w.forEach(d=>{const el=document.createElement('div');el.className='d';
+    el.innerHTML=`<div class="dn">${esc(d.day)}</div><div class="ic">${ic[d.icon]||'☀️'}</div>
+      <div class="tp">${+d.hi}°<small>/${+d.lo}°</small></div><div class="rn">${+d.rain}%</div>`;c.appendChild(el);});}
+
+// ---- programme : plan lu sur la tondeuse ----
+function renderProgramme(m){
+  // plan hebdomadaire : m.plan = 7 jours (lundi en premier), chacun une liste
+  // { start:"08:00", end:"12:00", s, e (pas de 10 min), off, skipped }
+  const c=$('sched');c.innerHTML='';let txt='';
+  DAYS.forEach((d,di)=>{
+    const dl=document.createElement('div');dl.className='day';dl.textContent=d;c.appendChild(dl);
+    const tr=document.createElement('div');tr.className='track';
+    const slots=(m.plan&&m.plan[di])||[];
+    slots.forEach(sl=>{const e=sl.e>sl.s?sl.e:144;const bar=document.createElement('b');
+      bar.style.left=(sl.s/144*100).toFixed(2)+'%';bar.style.width=((e-sl.s)/144*100).toFixed(2)+'%';
+      if(sl.off||sl.skipped)bar.className='off';
+      bar.title=sl.start+' – '+sl.end;tr.appendChild(bar);});
+    c.appendChild(tr);
+    txt+=`<div><span>${d}</span>${slots.length?slots.map(sl=>esc(sl.start+'–'+sl.end)+(sl.off?' (désactivé)':sl.skipped?' (sauté)':'')).join(' · '):'—'}</div>`;
+  });
+  $('planTxt').innerHTML=m.plan?txt:'Plan pas encore lu sur la tondeuse.';
+
+  kvList('setList',[
+    ['Horloge de la tondeuse',dash(m.clock)],
+    ['Prochain départ',dash(m.next_start)],
+  ]);
+}
+
+// ---- réglages modifiables ----
+// Valeurs « logiques » de settings.items (README de ce dossier). c = texte de la
+// confirmation exigée ; guess = champ que le module d'origine ne modifie jamais.
+const GUESS="Champ supposé : le module d'origine écrit bien cet index, mais ne modifie jamais ce bit. À essayer en dernier.";
+const UNSEEN="\n\nCette écriture n'a jamais été observée sur le bus : vérifie le résultat sur l'écran de la tondeuse.";
+const FAMS={
+  tonte:[
+    {k:'auto',l:'Tonte automatique',o:[[1,'Activée'],[0,'Désactivée']],
+      h:"Désactivée : la tondeuse ne part plus d'elle-même. Le module d'origine nomme cet ordre « AutoDisableGoHome » : il est possible qu'une tondeuse en train de tondre rentre à la station."},
+    {k:'rain',l:'Capteur de pluie',o:[[0,'0'],[1,'1'],[2,'2'],[3,'3'],[4,'4']],
+      h:"Position du curseur du menu : 0 = tout à gauche (tond même mouillé), 2 = milieu, 4 = tout à droite."},
+    {k:'edge_per_week',l:'Tonte du bord',o:[[0,'Jamais'],[1,'1 fois'],[2,'2 fois']],h:"Nombre de tontes du bord par semaine."},
+    {k:'energy',l:'Mode énergie',o:[[0,'ECO'],[1,'Standard']]},
+  ],
+  plan:[
+    {k:'plan_type',l:'Type de plan',o:[[0,'Standard'],[1,'Dynamique']]},
+    {k:'week_minutes',l:'Durée de tonte hebdomadaire',num:{min:1,max:168,step:0.5,mul:60,unit:'h'},h:"De 1 h à 168 h, par pas de 30 minutes."},
+  ],
+  install:[
+    {k:'corridor',l:'Corridor',o:[[0,'OFF'],[1,'Étroit'],[2,'Large']]},
+    {k:'annex_zone',l:'Zone annexe',o:[[0,'Non'],[1,'Oui']],guess:1,
+      c:"Modifier la déclaration de zone annexe ?\n\nCe réglage fait partie de l'installation de la tondeuse (index 0x3010). Seul son bit est changé, le reste du champ est relu puis réécrit tel quel. "+GUESS},
+  ],
+  secu:[
+    {k:'security_level',l:'Niveau de sécurité',o:[[0,'Aucune'],[1,'Faible'],[2,'Moyenne'],[3,'Élevée']],
+      c:"Changer le niveau de sécurité de la tondeuse ?\n\nLe niveau fixe les protections antivol actives (demande du code PIN, alarme…), comme au menu Sécurité. Un niveau plus bas affaiblit ces protections ; un niveau plus haut peut faire demander le code PIN sur la tondeuse. Le code PIN lui-même n'est ni lu ni modifié."+UNSEEN},
+    {k:'gps_protection',l:'Protection GPS',o:[[1,'Activée'],[0,'Désactivée']],
+      c:"Modifier la protection GPS ?\n\nActivée, la tondeuse surveille sa position et se verrouille (code PIN demandé) si elle quitte sa zone. La position vient du GPS de la passerelle : assure-toi qu'il a un fix avant de l'activer, et garde le code PIN à portée de main."+UNSEEN},
+    {k:'keypad_locked',l:'Blocage du clavier',o:[[0,'Non'],[1,'Oui']],guess:1,
+      c:"Modifier le blocage du clavier ?\n\nBloqué, le clavier de la tondeuse ne réagit plus tant qu'il n'est pas débloqué sur l'appareil. "+GUESS},
+    {k:'signal_alarm',l:'Signal : alarme',o:[[0,'Non'],[1,'Oui']],guess:1,
+      c:"Modifier le signal sonore de l'alarme ?\n\nCoupé, la tondeuse ne sonne plus quand l'alarme antivol se déclenche. "+GUESS},
+    {k:'signal_menu',l:'Signal : menu',o:[[0,'Non'],[1,'Oui']],guess:1,
+      c:"Modifier le signal sonore des menus ?\n\n"+GUESS},
+    {k:'signal_start',l:'Signal : démarrage',o:[[0,'Non'],[1,'Oui']],guess:1,
+      c:"Modifier le signal sonore de démarrage ?\n\nCoupé, la tondeuse ne prévient plus avant de mettre les lames en marche. "+GUESS},
+  ],
+};
+const SDEF={};Object.keys(FAMS).forEach(f=>FAMS[f].forEach(d=>SDEF[d.k]=d));
+const localRes={};          // refus de la passerelle elle-même (HTTP) : { clé: message }
+let spDirty=false, planDirty=false, planEd=null, planEdBase=null, planEdSig='';
+
+function buildSettings(){
+  Object.keys(FAMS).forEach(f=>{
+    $('fam-'+f).innerHTML=FAMS[f].map(d=>{
+      let ctl;
+      if(d.o) ctl=`<div class="seg" id="sg-${d.k}">`+d.o.map(o=>`<button data-v="${o[0]}" onclick="pickSetting('${d.k}',${o[0]})">${esc(o[1])}</button>`).join('')+'</div>';
+      else ctl=`<div class="inl"><input class="fld" type="number" inputmode="decimal" id="in-${d.k}" min="${d.num.min}" max="${d.num.max}" step="${d.num.step}" style="width:96px" oninput="this.dataset.dirty=1">`+
+        `<span style="color:var(--ink2);font-size:13px">${esc(d.num.unit)}</span><button class="sbtn go" id="ap-${d.k}" onclick="applyNum('${d.k}')">Appliquer</button></div>`;
+      return `<div class="row"><div class="rk"><span>${esc(d.l)}${d.guess?' · <i style="color:var(--warn);font-style:normal">supposé</i>':''}</span><b id="cv-${d.k}">—</b></div>${ctl}`+
+        (d.h?`<div class="hint">${esc(d.h)}</div>`:'')+`<div class="res" id="rs-${d.k}"><i></i><span></span></div></div>`;
+    }).join('');
+  });
+  const freq=Array.from({length:11},(_,i)=>`<option value="${i*10}">${i*10} %</option>`).join('');
+  $('spBox').innerHTML='<table class="tbl"><tr><th>Point</th><th>Distance (m)</th><th>Fréquence</th><th>Rayon (m)</th></tr>'+
+    [0,1,2,3].map(i=>`<tr><td>${i+1}</td>`+
+      `<td><input class="fld" type="number" inputmode="numeric" min="0" max="2000" step="1" id="sp-d${i}" oninput="spTouched()"></td>`+
+      `<td><select class="fld" id="sp-f${i}" onchange="spTouched()">${freq}</select></td>`+
+      `<td><input class="fld" type="number" inputmode="numeric" min="0" max="100" step="1" id="sp-r${i}" oninput="spTouched()"></td></tr>`).join('')+'</table>'+
+    '<div class="row"><div class="inl"><button class="sbtn go" id="sp-apply" onclick="applyPoints()">Enregistrer les points</button>'+
+    '<button class="sbtn" id="sp-reset" onclick="spDirty=false;render(last)">Annuler</button></div>'+
+    '<div class="res" id="rs-start_points"><i></i><span></span></div></div>';
+}
+
+// Ligne de résultat d'un réglage : refus local (HTTP) ou dernier résultat rapporté par la passerelle.
+function showResult(key,item){
+  const el=$('rs-'+key);if(!el)return;
+  let cls='',msg='';
+  const r=item&&item.result;
+  if(localRes[key]){cls='bad';msg=localRes[key];}
+  else if(r){
+    cls={pending:'run',verified:'ok',mismatch:'warn',unverified:'warn',refused:'bad',timeout:'bad',aborted:'warn'}[r.outcome]||'';
+    msg=r.label?r.label.charAt(0).toUpperCase()+r.label.slice(1):r.outcome;
+    if(r.why)msg+=' : '+r.why;
+    if(r.nack)msg+=' ('+r.nack+(r.nack_label?' · '+r.nack_label:'')+')';
+    if(r.outcome==='timeout')msg+=" : l'écriture est partie, son effet est inconnu, compare avec la valeur relue";
+    if(r.outcome!=='pending'){if(r.index)msg+=' · index '+r.index;if(r.ago!=null)msg+=' · il y a '+(r.ago<120?r.ago+' s':Math.round(r.ago/60)+' min');}
+    else msg+='…';
+  }
+  el.className='res'+(msg?' show '+cls:'');
+  el.querySelector('span').textContent=msg;
+}
+// Un réglage est modifiable si le firmware l'autorise, que la session est ouverte et qu'il a été lu.
+function canSet(s,item){const S=s.settings||{};return !!(S.write&&item&&item.writable&&item.read&&s.session!==false&&!S.busy);}
+
+function renderSettings(s){
+  const S=s.settings||{},items=S.items||{};
+  let note='';
+  if(!s.settings) note="<b>Lecture seule.</b> Ce firmware n'annonce pas de réglages modifiables.";
+  else if(s.listen_only) note="<b>Écoute seule.</b> La passerelle n'émet rien : les réglages affichés sont ceux entendus sur le bus, ils ne sont pas modifiables.";
+  else if(!S.write) note="<b>Lecture seule.</b> L'écriture des réglages n'est pas compilée dans ce firmware (IMOW_ENABLE_SETTINGS_WRITE 0).";
+  else if(s.session===false) note="<b>Session COM fermée.</b> Les réglages redeviennent modifiables dès que la tondeuse répond.";
+  $('setBanner').style.display=note?'flex':'none';$('setBannerTxt').innerHTML=note;
+
+  Object.keys(SDEF).forEach(k=>{
+    const d=SDEF[k],it=items[k]||{},ok=canSet(s,it),v=(it.value==null?null:it.value);
+    let txt='—';
+    if(v!=null){
+      if(d.o){const o=d.o.find(o=>o[0]===v);txt=o?o[1]:(k==='security_level'?'Personnalisé':String(v));}
+      else txt=fmtMin(v);
+    }
+    $('cv-'+k).textContent=txt;
+    if(d.o) document.querySelectorAll('#sg-'+k+' button').forEach(b=>{b.classList.toggle('on',v!=null&&+b.dataset.v===v);b.disabled=!ok;});
+    else{const inp=$('in-'+k);
+      if(!inp.dataset.dirty&&document.activeElement!==inp)inp.value=(v==null?'':v/d.num.mul);
+      inp.disabled=!ok;$('ap-'+k).disabled=!ok;}
+    showResult(k,it);
+  });
+
+  // points de départ
+  const sp=(s.mower||{}).start_points,it=items.start_points||{},ok=canSet(s,it)&&!!sp;
+  [0,1,2,3].forEach(i=>{
+    const p=(sp&&sp[i])||{};
+    [['d','distance'],['f','frequency'],['r','radius']].forEach(c=>{const el=$('sp-'+c[0]+i);
+      if(!spDirty){
+        if(c[0]==='f'&&p.frequency!=null&&![...el.options].some(o=>+o.value===p.frequency))el.add(new Option(p.frequency+' %',p.frequency));
+        el.value=(p[c[1]]==null?'':p[c[1]]);}
+      el.disabled=!ok;});
+  });
+  $('sp-apply').disabled=!ok||!spDirty;$('sp-reset').disabled=!spDirty;
+  showResult('start_points',it);
+}
+
+async function sendSetting(key,body){
+  const b=Object.assign({key:key},body);
+  if(useSim){simSetting(b);render(simState());return true;}
+  try{
+    const r=await post('/api/settings',b);const j=await r.json().catch(()=>({}));
+    if(r.ok){delete localRes[key];toast('Écriture demandée');pushLog('Réglage « '+key+' » : écriture demandée','cmd');}
+    else{localRes[key]='Non envoyée : '+(j.message||('erreur HTTP '+r.status));toast(j.message||'Refusé par la passerelle');pushLog('Réglage « '+key+' » : '+(j.message||r.status),'err');}
+    poll();setTimeout(poll,700);setTimeout(poll,1600);
+    return r.ok;
+  }catch(e){localRes[key]='Non envoyée : passerelle injoignable';toast('Passerelle injoignable');if(last)render(last);return false;}
+}
+function pickSetting(k,v){
+  const d=SDEF[k],body={value:v};
+  if(d.c){const o=d.o.find(o=>o[0]===v);
+    if(!confirm(d.c+'\n\nNouvelle valeur : '+d.l+' = '+(o?o[1]:v)))return;
+    body.confirm=true;}
+  sendSetting(k,body);
+}
+function applyNum(k){
+  const d=SDEF[k],inp=$('in-'+k),raw=parseFloat(String(inp.value).replace(',','.'));
+  const v=Math.round(raw*d.num.mul);
+  if(isNaN(raw)||raw<d.num.min||raw>d.num.max||Math.abs(v/(d.num.step*d.num.mul)-Math.round(v/(d.num.step*d.num.mul)))>1e-6){
+    inp.classList.add('err');toast('Valeur hors bornes ('+d.h+')');return;}
+  inp.classList.remove('err');delete inp.dataset.dirty;
+  sendSetting(k,{value:v});
+}
+function spTouched(){spDirty=true;$('sp-apply').disabled=false;$('sp-reset').disabled=false;}
+function applyPoints(){
+  const pts=[];let sum=0,err='';
+  for(let i=0;i<4;i++){
+    const p={distance:+$('sp-d'+i).value,frequency:+$('sp-f'+i).value,radius:+$('sp-r'+i).value};
+    if($('sp-d'+i).value===''||$('sp-r'+i).value===''||!Number.isInteger(p.distance)||!Number.isInteger(p.radius))err='Point '+(i+1)+' : distance et rayon en mètres entiers';
+    else if(p.distance<0||p.distance>2000)err='Point '+(i+1)+' : distance de 0 à 2000 m';
+    else if(p.radius<0||p.radius>100)err='Point '+(i+1)+' : rayon de 0 à 100 m';
+    else if(p.frequency%10||p.frequency<0||p.frequency>100)err='Point '+(i+1)+' : fréquence de 0 à 100 % par pas de 10';
+    sum+=p.frequency;pts.push(p);
+  }
+  if(!err&&sum>100)err='La somme des fréquences dépasse 100 % ('+sum+' %)';
+  if(err){localRes.start_points=err;showResult('start_points',null);toast(err);return;}
+  sendSetting('start_points',{points:pts}).then(ok=>{if(ok){spDirty=false;}});
+}
+
+// ---- plan de tonte : édition ----
+// planEd = 7 jours de { s, e (pas de 10 min), off, from } ; from = emplacement du
+// créneau dans le plan lu (ses drapeaux sont conservés par la passerelle), -1 = nouveau.
+function t10(v){return String(Math.floor(v/6)%24).padStart(2,'0')+':'+String(v%6*10).padStart(2,'0');}
+function parseT(str,isEnd){const m=/^(\d\d):(\d\d)/.exec(str||'');if(!m)return NaN;const v=(+m[1])*6+(+m[2])/10;return (isEnd&&v===0)?144:v;}
+function renderPlanEd(s){
+  const S=s.settings||{},it=(S.items||{}).plan||{},plan=(s.mower||{}).plan;
+  const ok=canSet(s,it)&&!!plan&&S.plan_base!=null;
+  if(!planDirty){
+    const sig=JSON.stringify([plan||null,S.plan_base,ok]);
+    if(sig!==planEdSig){
+      planEdSig=sig;planEdBase=S.plan_base;
+      planEd=plan?plan.map(day=>day.map((sl,i)=>({s:sl.s,e:sl.e>sl.s?sl.e:144,off:!!sl.off,from:(sl.i==null?i:sl.i),skipped:!!sl.skipped}))):null;
+      drawPlanEd(ok);
+    }
+  }else{$('pl-save').disabled=!ok;}
+  showResult('plan',it);
+}
+function drawPlanEd(ok){
+  const c=$('planEd');
+  if(!planEd){c.innerHTML='<div class="kv"><span class="kk">Plan de tonte</span><span class="vv">pas encore lu</span></div><div class="res" id="rs-plan"><i></i><span></span></div>';return;}
+  const dis=ok?'':' disabled';
+  c.innerHTML=planEd.map((day,di)=>`<div class="pday"${di===0?' style="border-top:none"':''}><div class="dn"><span>${DAYS[di]}</span>`+
+      `<button class="sbtn"${(ok&&day.length<3)?'':' disabled'} onclick="planAdd(${di})">+ Ajouter</button></div>`+
+      (day.length?day.map((sl,si)=>`<div class="pslot">`+
+        `<input class="fld" type="time" step="600" value="${t10(sl.s)}"${dis} onchange="planSet(${di},${si},'s',this.value)">`+
+        `<span style="color:var(--ink3)">–</span>`+
+        `<input class="fld" type="time" step="600" value="${t10(sl.e)}"${dis} onchange="planSet(${di},${si},'e',this.value)">`+
+        `<label><input type="checkbox"${sl.off?'':' checked'}${dis} onchange="planSet(${di},${si},'on',this.checked)"> actif</label>`+
+        (sl.skipped?'<span style="font-size:11px;color:var(--ink3)">sauté</span>':'')+
+        `<button class="sbtn del"${dis} onclick="planDel(${di},${si})" title="Supprimer ce temps actif">✕</button></div>`).join('')
+      :'<div style="font-size:12px;color:var(--ink3);margin-bottom:7px">Aucun temps actif</div>')+'</div>').join('')+
+    `<div class="row" style="border-top:1px solid var(--edge)"><div class="inl"><button class="sbtn go" id="pl-save"${(ok&&planDirty)?'':' disabled'} onclick="planSave()">Enregistrer le plan</button>`+
+    `<button class="sbtn"${planDirty?'':' disabled'} onclick="planCancel()">Annuler</button></div>`+
+    `<div class="hint" id="pl-err" style="color:#ffb4b4"></div><div class="res" id="rs-plan"><i></i><span></span></div></div>`;
+}
+function planRedraw(){planDirty=true;drawPlanEd(true);const e=planCheck();$('pl-err').textContent=e||'';if(last)showResult('plan',((last.settings||{}).items||{}).plan);}
+function planAdd(di){const day=planEd[di];if(day.length>=3)return;
+  const lastE=day.length?Math.max(...day.map(x=>x.e)):48;const s=Math.min(lastE+(day.length?6:0),138);
+  day.push({s:s,e:Math.min(s+12,144),off:false,from:-1});planRedraw();}
+function planDel(di,si){planEd[di].splice(si,1);planRedraw();}
+function planSet(di,si,f,v){const sl=planEd[di][si];
+  if(f==='on')sl.off=!v;else{const t=parseT(v,f==='e');if(!isNaN(t))sl[f]=t;}
+  planRedraw();}
+function planCancel(){planDirty=false;planEdSig='';delete localRes.plan;if(last)render(last);}
+// Contrôle local (le même que celui de la passerelle, qui fait foi) : texte de l'erreur ou ''.
+function planCheck(){
+  for(let di=0;di<7;di++){
+    const day=planEd[di].slice().sort((a,b)=>a.s-b.s);
+    if(day.length>3)return DAYS[di]+' : trois temps actifs au plus';
+    for(let i=0;i<day.length;i++){const sl=day[i];
+      if(!Number.isInteger(sl.s)||!Number.isInteger(sl.e))return DAYS[di]+' : les heures vont par pas de 10 minutes';
+      if(sl.e<=sl.s)return DAYS[di]+' : un temps actif doit finir après son début';
+      if(i>0&&sl.s<day[i-1].e)return DAYS[di]+' : deux temps actifs se chevauchent';}
+  }
+  return '';
+}
+function planSave(){
+  const e=planCheck();if(e){$('pl-err').textContent=e;toast(e);return;}
+  const days=planEd.map(day=>day.slice().sort((a,b)=>a.s-b.s).map(sl=>({s:sl.s,e:sl.e,off:!!sl.off,from:sl.from})));
+  sendSetting('plan',{base:planEdBase,days:days}).then(ok=>{if(ok){planDirty=false;planEdSig='';}});
+}
+
+// ---- carte : tracé local (SVG), aucun appel réseau ----
+function renderMap(m,g){
+  _lastMap=m;
+  if(!g.enabled&&!useSim) $('gpsTxt').textContent="GPS de la passerelle non compilé (IMOW_ENABLE_GPS 0)."+(m.zone?" Rectangle : zone GPS enregistrée dans la tondeuse.":"");
+  else if(g.fix) $('gpsTxt').textContent=`Fix GPS · ${g.sats} satellites · ${g.lat}, ${g.lon}`+(g.alt!=null?` · ${g.alt} m`:'')+(g.hdop!=null?` · HDOP ${g.hdop}`:'');
+  else $('gpsTxt').textContent=g.started?`Pas de fix GPS (${g.sats||0} satellites, ${g.sentences||0} phrases NMEA reçues à ${g.baud} bauds).`:'GPS en cours de démarrage.';
+  drawLocalMap(m);
+  if(_osm&&ensureMap()) leafletUpdate(m);
+}
+function drawLocalMap(m){
+  const svg=$('mapSvg');const pts=[];const add=p=>{if(p&&p.length===2)pts.push(p);};
+  (m.border||[]).forEach(add);(m.track||[]).forEach(add);(m.zone||[]).forEach(add);add(m.pos);add(m.dock);
+  if(!pts.length){svg.innerHTML='<text x="150" y="144" text-anchor="middle" fill="#6b7482" font-size="12">Aucune position à afficher</text>';return;}
+  let la0=Math.min(...pts.map(p=>p[0])),la1=Math.max(...pts.map(p=>p[0]));
+  let lo0=Math.min(...pts.map(p=>p[1])),lo1=Math.max(...pts.map(p=>p[1]));
+  const cy=(la0+la1)/2,cx=(lo0+lo1)/2,k=Math.cos(cy*Math.PI/180)||1;
+  const W=300,H=280,pad=22;
+  const h=Math.max(la1-la0,0.0002),w=Math.max((lo1-lo0)*k,0.0002);      // au moins ~22 m
+  const sc=Math.min((W-2*pad)/w,(H-2*pad)/h);                            // pixels par degré de latitude
+  const P=p=>((W/2+(p[1]-cx)*k*sc).toFixed(1)+','+(H/2-(p[0]-cy)*sc).toFixed(1));
+  let o='';
+  if(m.zone&&m.zone.length===2){const a=m.zone[0],b=m.zone[1];
+    o+=`<polygon points="${P([a[0],a[1]])} ${P([a[0],b[1]])} ${P([b[0],b[1]])} ${P([b[0],a[1]])}" fill="#2f7d46" fill-opacity=".15" stroke="#2f7d46" stroke-width="1.5" stroke-dasharray="4 3"/>`;}
+  if(m.border&&m.border.length) o+=`<polygon points="${m.border.map(P).join(' ')}" fill="#2f7d46" fill-opacity=".15" stroke="#2f7d46" stroke-width="2"/>`;
+  if(m.track&&m.track.length>1) o+=`<polyline points="${m.track.map(P).join(' ')}" fill="none" stroke="#338ced" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" opacity=".85"/>`;
+  if(m.dock){const d=P(m.dock).split(',');o+=`<circle cx="${d[0]}" cy="${d[1]}" r="6" fill="#0aac23" stroke="#0b140d" stroke-width="2"/>`;}
+  if(m.pos){const d=P(m.pos).split(',');o+=`<circle cx="${d[0]}" cy="${d[1]}" r="6" fill="#55a2ff" stroke="#0e1a12" stroke-width="2"/>`;}
+  // échelle : 1 degré de latitude = 111 320 m
+  const mPerPx=111320/sc;let bar=[1,2,5,10,20,50,100,200,500,1000].find(v=>v/mPerPx>=40)||1000;
+  o+=`<path d="M14 ${H-12} h${(bar/mPerPx).toFixed(1)}" stroke="#9aa4b2" stroke-width="2"/><text x="14" y="${H-18}" fill="#9aa4b2" font-size="10">${bar} m</text>`;
+  o+=`<text x="${W-12}" y="16" text-anchor="end" fill="#6b7482" font-size="10">N ↑</text>`;
+  svg.innerHTML=o;
+}
+
+// ---- fond OpenStreetMap, chargé à l'ouverture de la page (repli sur le tracé local s'il est injoignable) ----
+let _osm=false,_lmap=null,_fitDone=false,_lastMap=null,_tilesOk=false,_lBorder,_lZone,_lTrack,_lPos,_lDock;
+function askOsm(){
+  if(_osm)return;
+  const css=document.createElement('link');css.rel='stylesheet';css.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';document.head.appendChild(css);
+  const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+  sc.onload=()=>{_osm=true;$('mapSvg').style.display='none';$('map').style.display='block';$('btnOsm').style.display='none';
+    if(ensureMap()){leafletUpdate(_lastMap||{});mapShown();}};
+  sc.onerror=()=>{const n=$('mapNote');n.textContent="Leaflet n'a pas pu être chargé (pas d'accès Internet depuis cet appareil ?). Le tracé local reste affiché.";n.style.display='block';};
+  document.head.appendChild(sc);
+}
+function ensureMap(){
+  if(_lmap) return _lmap;
+  if(typeof L==='undefined') return null;
+  _lmap=L.map('map',{zoomControl:true,attributionControl:true}).setView([48.0085,2.0041],17);
+  const t=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
+  t.on('load',()=>{_tilesOk=true;$('mapNote').style.display='none';});
+  t.on('tileerror',()=>{ if(!_tilesOk){const n=$('mapNote');n.textContent='Fond de carte indisponible (tuiles injoignables).';n.style.display='block';} });
+  t.addTo(_lmap);
+  _lZone=L.rectangle([[0,0],[0,0]],{color:'#2f7d46',weight:2,dashArray:'5 4',fillColor:'#2f7d46',fillOpacity:.12}).addTo(_lmap);
+  _lBorder=L.polygon([],{color:'#2f7d46',weight:2,fillColor:'#2f7d46',fillOpacity:.15}).addTo(_lmap);
+  _lTrack=L.polyline([],{color:'#338ced',weight:3,opacity:.85}).addTo(_lmap);
+  _lDock=L.circleMarker([0,0],{radius:7,color:'#0b140d',weight:2,fillColor:'#0aac23',fillOpacity:1,opacity:0}).addTo(_lmap);
+  _lPos=L.circleMarker([0,0],{radius:7,color:'#0e1a12',weight:2,fillColor:'#55a2ff',fillOpacity:1}).addTo(_lmap);
+  return _lmap;
+}
+function leafletUpdate(m){
+  if(m.zone&&m.zone.length===2) _lZone.setBounds(m.zone);
+  if(m.border&&m.border.length) _lBorder.setLatLngs(m.border);
+  if(m.track) _lTrack.setLatLngs(m.track);
+  if(m.pos) _lPos.setLatLng(m.pos);
+  if(m.dock){_lDock.setLatLng(m.dock);_lDock.setStyle({opacity:1});}
+  if(!_fitDone){
+    const b=(m.border&&m.border.length)?_lBorder.getBounds():(m.zone?_lZone.getBounds():null);
+    if(b&&b.isValid()){_lmap.fitBounds(b,{padding:[24,24]});_fitDone=true;}
+    else if(m.pos){_lmap.setView(m.pos,19);_fitDone=true;}
+  }
+}
+function mapShown(){ if(!_osm||!ensureMap()) return; setTimeout(()=>{ _lmap.invalidateSize(); },80); }
+
+// ---- diagnostic ----
+function renderDiag(s){
+  const d=s.diag||{};
+  const rows=[
+    ['Session',s.session_label||(s.session?'Ouverte':'Fermée')],
+    ['Mode',s.listen_only?'Écoute seule':(s.start_mow?'Actif, actions et tonte':s.actions?'Actif, retour base':'Actif, lecture seule')+(s.settings_write?', réglages modifiables':'')],
+    ['Trames émises / reçues',(d.tx??'—')+' / '+(d.rx??'—')],
+    ['Dernière trame reçue',d.last_rx_ago_ms==null?'jamais':'il y a '+(d.last_rx_ago_ms<10000?d.last_rx_ago_ms+' ms':Math.round(d.last_rx_ago_ms/1000)+' s')],
+    ['Erreurs de somme de contrôle',d.checksum_errors??'—'],
+    ['Réponses manquantes (délai)',d.timeouts??'—'],
+    ['Refus de la tondeuse (7f)',(d.nacks??'—')+(d.last_nack?' · dernier : '+d.last_nack:'')],
+    ['Trames inattendues',d.unexpected??'—'],
+    ['Ouvertures tentées / réussies',(d.opens??'—')+' / '+(d.sessions??'—')],
+    ['Session ouverte depuis',d.up_for==null?'—':fmtUp(d.up_for)],
+    ['Cycles de lecture',d.cycles??'—'],
+    ['Lectures groupées découpées',d.split_groups??'—'],
+    ['Index abandonnés (refusés)',d.bad_indexes??'—'],
+    ['Écritures bloquées par le garde-fou',d.refused_writes??'—'],
+  ];
+  if(s.listen_only) rows.push(['Trames du module d\'origine',d.module_frames??'—'],
+    ['Clés seed-key vérifiées',(d.keys_ok??'—')+' justes sur '+(d.keys_checked??'—')]);
+  if(d.action) rows.push(['Dernière action','0x'+Number(d.action.index).toString(16)+' : '+d.action.outcome+
+    (d.action.code?' (code '+d.action.code.toString(16)+')':'')+', il y a '+d.action.ago+' s']);
+  rows.push(['MQTT',s.mqtt==null?'—':(s.mqtt?'Connecté':'Déconnecté')]);
+  kvList('diagList',rows);
+  document.querySelectorAll('#segLog button').forEach(b=>b.classList.toggle('on',+b.dataset.v===d.frame_log));
+  $('btnReopen').disabled=!!s.listen_only&&!useSim;
+}
+let logNext=0,logBusy=false;
+function appendLog(txt){if(!txt)return;const pre=$('diagLog');
+  const stick=pre.scrollHeight-pre.scrollTop-pre.clientHeight<40;
+  let t=pre.textContent+txt;if(t.length>60000)t=t.slice(t.indexOf('\n',t.length-50000)+1);
+  pre.textContent=t;if(stick)pre.scrollTop=pre.scrollHeight;}
+async function pollLog(){
+  if(curView!=='diag'||logBusy)return;
+  if(useSim){simLog();return;}
+  logBusy=true;
+  try{const r=await fetch('/api/log?since='+logNext,{cache:'no-store'});
+    if(r.ok){const nx=parseInt(r.headers.get('X-Log-Next'),10);const txt=await r.text();
+      if(!isNaN(nx)){if(nx<logNext)$('diagLog').textContent='';logNext=nx;}   // nx < logNext : la passerelle a redémarré
+      appendLog(txt);}
+  }catch(e){}
+  logBusy=false;
+}
+async function setLogLevel(v){
+  if(useSim){sim.frameLog=v;render(simState());return;}
+  try{const r=await post('/api/cmd',{cmd:'log',level:v});const j=await r.json().catch(()=>({}));toast(j.message||(r.ok?'Fait':'Échec'));setTimeout(poll,300);}
+  catch(e){toast('Passerelle injoignable');}
+}
+
+// ---- commandes ----
+async function post(url,body){return fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}
+async function cmd(c){
+  const LBL={start_mow:'Démarrage de la tonte',go_home:'Retour à la base',reopen:'Réouverture de la session'};
+  if(c==='start_mow'&&!useSim&&!confirm("Démarrer la tonte maintenant ?\n\nLes lames vont tourner. Personne ne doit se trouver près de la tondeuse."))return;
+  pushLog(LBL[c]||c,'cmd');
+  if(useSim){simCmd(c);render(simState());toast(LBL[c]||c);return;}
+  try{const r=await post('/api/cmd',{cmd:c});const j=await r.json().catch(()=>({}));
+    toast(j.message||(r.ok?LBL[c]:'Échec'));
+    if(!r.ok)pushLog('Refusé : '+(j.message||c),'err');
+    setTimeout(poll,300);}
+  catch(e){toast('Passerelle injoignable');pushLog('Injoignable','err');}
+}
+// ---- liaison ----
+async function poll(){try{const r=await fetch('/api/state',{cache:'no-store'});if(!r.ok)throw 0;
+  const s=await r.json();useSim=false;render(s);}catch(e){useSim=true;render(simState());}}
+
+// ================= SIMULATEUR =================
+const sim={state:'docked',battery:82,rssi:3,rssiDbm:-58,t0:Date.now(),error:null,wifi:true,session:true,
+  frameLog:1,tx:0,rx:0,cycles:0,logged:false,
+  pos:[48.0086,2.0041],track:[[48.0086,2.0041]],
+  // réglages de la tondeuse fictive : modifiables, conservés tant que la page reste ouverte
+  set:{auto:1,week_minutes:600,rain:3,energy:1,plan_type:0,corridor:0,edge_per_week:1,annex_zone:0,gps_protection:1,
+    security_level:2,keypad_locked:0,signal_alarm:1,signal_menu:1,signal_start:0},
+  points:[{distance:12,frequency:30,radius:0},{distance:40,frequency:20,radius:5},{distance:0,frequency:0,radius:0},{distance:0,frequency:0,radius:0}],
+  plan:[[{s:48,e:72},{s:84,e:108}],[{s:48,e:72}],[{s:48,e:72},{s:84,e:108}],[{s:48,e:72}],[{s:48,e:72},{s:90,e:114,off:true}],[{s:60,e:90}],[]],
+  results:{}};
+const SIM_IDX={auto:'0x6021',week_minutes:'0x0811',energy:'0x0020',rain:'0x3100',edge_per_week:'0x5001',plan_type:'0x400B',corridor:'0x2020',
+  annex_zone:'0x3010',gps_protection:'0x6200',security_level:'0x3001',keypad_locked:'0x3001',signal_alarm:'0x3001',signal_menu:'0x3001',
+  signal_start:'0x3001',start_points:'0x4012',plan:'0x4000'};
+function simSlot(sl,i){return {start:t10(sl.s),end:sl.e>=144?'24:00':t10(sl.e),s:sl.s,e:sl.e,off:!!sl.off,skipped:false,flags:sl.off?0x21:0x01,i:i};}
+function simPlanBase(){let h=2166136261;const t=JSON.stringify(sim.plan);for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619)>>>0;}return h;}
+function simState(){
+  const up=Math.floor((Date.now()-sim.t0)/1000);
+  const labels={docked:'En station',charging:'En station',mowing:'En tonte ou en déplacement',returning:'En tonte ou en déplacement'};
+  const now=new Date(),p2=v=>String(v).padStart(2,'0'),g=sim.set;
+  const items={};
+  Object.keys(SIM_IDX).forEach(k=>{const r=sim.results[k];
+    items[k]={read:true,writable:true,confirm:!!(SDEF[k]&&SDEF[k].c),
+      result:r?Object.assign({},r,{ago:Math.floor((Date.now()-r.t)/1000)}):null};
+    if(k in g)items[k].value=g[k];});
+  return {state:sim.state,state_label:labels[sim.state],battery:Math.round(sim.battery),rssi:sim.rssi,rssi_dbm:sim.rssiDbm,error:sim.error,
+    uptime:up,wifi:sim.wifi,mqtt:true,session:sim.session,session_state:'up',session_label:'Ouverte (cycle de lecture)',
+    listen_only:false,actions:true,start_mow:true,settings_write:true,name:'iMOW (démo)',
+    mower:{clock:`${now.getFullYear()}-${p2(now.getMonth()+1)}-${p2(now.getDate())} ${p2(now.getHours())}:${p2(now.getMinutes())}`,
+      next_start:'demain 08:00',auto:!!g.auto,week_minutes:g.week_minutes,rain:g.rain,energy:['ECO','Standard'][g.energy],
+      plan_type:['Standard','Dynamique'][g.plan_type],corridor:['OFF','Étroit','Large'][g.corridor],
+      edge_per_week:g.edge_per_week,gps_protection:!!g.gps_protection,annex_zone:!!g.annex_zone,
+      security:{level:['Aucune','Faible','Moyenne','Élevée'][g.security_level],keypad_locked:!!g.keypad_locked,
+        signal_alarm:!!g.signal_alarm,signal_menu:!!g.signal_menu,signal_start:!!g.signal_start},
+      start_points:sim.points,
+      plan:sim.plan.map(day=>day.map(simSlot))},
+    settings:{write:true,busy:false,plan_base:simPlanBase(),items:items},
+    stats:{area:412,time:54*3600+20*60,cycles:128,blade:96.4,week:[95,120,0,140,110,60,0]},
+    weather:[{day:'Auj',icon:'sun',hi:24,lo:14,rain:5},{day:'Mar',icon:'cloud',hi:22,lo:13,rain:20},
+      {day:'Mer',icon:'rain',hi:18,lo:12,rain:80},{day:'Jeu',icon:'cloud',hi:20,lo:11,rain:30},
+      {day:'Ven',icon:'sun',hi:25,lo:15,rain:0}],
+    gps:{enabled:true,started:true,baud:38400,fix:true,sats:14,sentences:up*2,lat:sim.pos[0],lon:sim.pos[1],alt:120,hdop:0.9},
+    map:{border:[[48.0090,2.0033],[48.0092,2.0048],[48.0081,2.0050],[48.0078,2.0041],[48.0081,2.0034]],
+         zone:[[48.0077,2.0032],[48.0093,2.0051]],dock:[48.0080,2.0036],pos:sim.pos,track:sim.track},
+    diag:{tx:sim.tx,rx:sim.rx,checksum_errors:0,timeouts:0,nacks:0,unexpected:0,opens:1,sessions:1,cycles:sim.cycles,
+      up_for:up,last_rx_ago_ms:120,last_nack:null,split_groups:0,bad_indexes:0,refused_writes:0,frame_log:sim.frameLog,action:null}};
+}
+function simCmd(c){if(c==='start_mow')sim.state='mowing';else if(c==='go_home')sim.state='returning';}
+// POST /api/settings simulé : la tondeuse fictive accepte tout ce que la page laisse passer,
+// sauf un plan construit sur une empreinte périmée (même règle que la passerelle).
+function simSetting(b){
+  let out={outcome:'verified',label:'acquittée et relue identique'};
+  if(b.key==='plan'){
+    if(b.base!==simPlanBase()) out={outcome:'aborted',label:"abandonnée, rien n'a été écrit à cet index",why:'le plan a changé sur la tondeuse depuis son affichage'};
+    else sim.plan=b.days.map(d=>d.map(sl=>({s:sl.s,e:sl.e,off:!!sl.off})));
+  }
+  else if(b.key==='start_points') sim.points=b.points.map(p=>({distance:p.distance,frequency:p.frequency,radius:p.radius}));
+  else if(b.key in sim.set) sim.set[b.key]=+b.value;
+  else return;
+  sim.results[b.key]=Object.assign(out,{index:SIM_IDX[b.key],t:Date.now()});
+  pushLog('(démo) réglage « '+b.key+' » : '+out.label,out.outcome==='verified'?'ok':'err');
+}
+function simLog(){
+  const t=((Date.now()-sim.t0)/1000).toFixed(3).padStart(10,' ');
+  if(!sim.logged){sim.logged=true;appendLog(`[${t}] (démo) journal simulé : les trames ci-dessous sont fictives\n`);}
+  if(sim.frameLog>=2) appendLog(`[${t}] TX 02 07 10 60 20 60 20 xx  (trame fictive)\n[${t}] RX 02 07 60 10 a0 00 0${sim.state==='mowing'?5:6} xx  (trame fictive)\n`);
+}
+function simTick(){if(!useSim)return;
+  sim.tx+=4;sim.rx+=4;sim.cycles++;
+  if(sim.state==='mowing'){sim.battery=Math.max(0,sim.battery-0.4);wander();
+    if(sim.battery<20){sim.state='returning';pushLog('Batterie faible → retour base','i');}}
+  else if(sim.state==='returning'){ if(Math.random()<0.15){sim.state='charging';pushLog('Arrivé à la base','ok');}}
+  else if(sim.state==='charging'){sim.battery=Math.min(100,sim.battery+0.6);
+    if(sim.battery>=100){sim.state='docked';pushLog('Charge terminée','ok');}}
+  else if(sim.state==='docked'){sim.battery=Math.min(100,sim.battery+0.05);}
+  sim.rssiDbm=-55-Math.round(Math.random()*18);   // -55..-73 dBm
+  sim.rssi=dbmToLevel(sim.rssiDbm);
+}
+function wander(){let[la,lo]=sim.pos;const u=0.00002;
+  const d=[(Math.random()-.5)*u*2,(Math.random()-.5)*u*2];
+  la=Math.max(48.0078,Math.min(48.0092,la+d[0]));lo=Math.max(2.0033,Math.min(2.0050,lo+d[1]));
+  sim.pos=[+la.toFixed(6),+lo.toFixed(6)];sim.track.push(sim.pos.slice());if(sim.track.length>150)sim.track.shift();}
+
+// démarrage
+buildSettings();route();pushLog('Interface prête','ok');poll();
+setInterval(poll,2000);setInterval(pollLog,2000);setInterval(simTick,900);
+askOsm();
+</script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+# Artefacts de build PlatformIO
+.pio/
+.vscode/
+.idea/
+
+# Configuration locale (identifiants Wi-Fi/MQTT) : partir de config.example.h
+firmware/include/config.h
+sniffer-c3/include/config.h
+sniffer/include/config.h
+gps-test/include/config.h
+
+# Outils locaux
+.claude/
+
+# Firmware propriétaire : ne jamais publier le dump ni ses dérivés bruts
+*.bin
+*.amx
+*.lst
+
+# Identifiants réels du module (IMEI, IMSI, numéro...) : partir de imow_identity.example.h
+firmware/include/imow_identity.h
+
+# Originaux non anonymisés (photos avec EXIF, capture brute)
+_originaux/
+
+# Captures du bus, journaux et photos d'écran : jamais publiés (identifiants, position GPS).
+# Seul captures/README.md (format et consignes) est versionné.
+captures/*
+!captures/README.md
+
+# Notes de test personnelles et manuel du constructeur (droits d'auteur)
+PROTOCOLE-TEST-TONTE.*
+manuel/
+
+# Fichiers locaux KiCad
+*.kicad_prl
+*-backups/
+fp-info-cache

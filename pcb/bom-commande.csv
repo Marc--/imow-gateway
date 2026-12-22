@@ -1,0 +1,47 @@
+Repères;Qté;Désignation;Boîtier;Référence fabricant proposée;Monter;Remarque
+C1;1;Condensateur aluminium 47 µF / 35 V;CMS 6,3 x 7,7 mm;Panasonic EEE-FK1V470P;oui;
+C2;1;Condensateur céramique 10 µF / 50 V X7R;1206;Samsung CL31B106KBHNNNE;oui;
+C4 C7;2;Condensateur céramique 100 nF / 50 V X7R;0603;Samsung CL10B104KB8NNNC;oui;
+C5 C6;2;Condensateur céramique 22 µF / 16 V;1206;Samsung CL31A226KOHNNNE;oui;X5R (le X7R est rare dans cette valeur) ; convient en sortie 5 V
+C8;1;Résistance 0 ohm;0603;Yageo RC0603JR-070RL;oui;Variante « le module GPS alimente l'antenne » (cas du NEO-M9N)
+C9;1;Condensateur 100 nF;0603;;non;Seulement si l'antenne doit être alimentée par la carte
+C10;1;Condensateur 100 pF;0603;;non;Idem
+L2;1;Inductance 27 nH;0603;;non;Idem
+R20;1;Résistance 10 ohms;0805;;non;Idem
+D2 D3;2;Diode Schottky 1 A / 40 V;SOD-123;B5819W (générique);oui;
+D4;1;Diode TVS 15 V unidirectionnelle 600 W;SMB;Littelfuse SMBJ15A;oui;
+F1;1;Fusible réarmable PTC 0,75 A / 30 V mini;1812;Littelfuse 1812L075/33DR;oui;
+FB1;1;Ferrite 600 ohms à 100 MHz, 1,5 A mini;1206;Murata BLM31PG601SN1L;oui;
+L1;1;Inductance 10 µH 3 A blindée;6 x 6 x 4,5 mm;Bourns SRN6045TA-100M;oui;
+U1;1;Régulateur abaisseur 3 A;SOT-23-6;Texas Instruments TPS54302DDCR;oui;
+R1 R5;2;Résistance 100 k 1 %;0805;générique;oui;
+R2;1;Résistance 13,3 k 1 %;0805;générique (série E96);oui;Fixe le 5 V : ne pas remplacer par 13 k
+R6;1;Résistance 10 k 1 %;0805;générique;oui;
+R3;1;Résistance 10 k;0805;générique;oui;
+R4;1;Résistance 2,2 k;0805;générique;oui;
+R7;1;Résistance 100 ohms;0805;générique;oui;
+R8;1;Résistance 470 ohms;0805;générique;oui;
+R9 R10;2;Résistance 1 k;0805;générique;oui;
+R12 R13 R14;3;Résistance 100 k;0805;générique;oui;
+R15 R16 R17;3;Résistance 10 k;0805;;non;Non montées (broches 6, 7, 8 de la nappe vers le C3)
+LED1 LED2;2;LED verte;0805;générique;oui;
+H3 H4 H5 H6;4;Entretoise CMS M3 hauteur 2,5 mm;;Würth 9774025360R;oui;Fixation du module GPS
+J1;1;Embase mâle 2x10 pas 2,0 mm CMS droite, avec détrompeur;;À CHOISIR;oui;PIÈCE CRITIQUE : l'acheter et comparer son empreinte à la carte AVANT de commander le circuit (README, point 1)
+J2;1;Barrette mâle 2x10 pas 2,54 mm CMS;;;non;Option : pastilles de sondage, utilisables sans embase
+J3;1;Embase JST XH 4 points CMS coudée;;JST S4B-XH-SM4-TB;option;Seulement pour un magnétomètre I2C
+J4;1;Embase SMB droite pour circuit imprimé, 50 ohms;traversante;À CHOISIR;oui;Doit accepter la fiche du câble d'antenne GPS d'origine : prendre le même genre que sur le C-Modul
+J6;1;Embase SMB droite pour circuit imprimé;traversante;identique à J4;option;Simple support pour ranger le câble GSM, non relié
+J5;1;Embase U.FL CMS;;Hirose U.FL-R-SMT-1(10);oui;
+J7;1;Barrette mâle 1x4 pas 2,54 mm CMS;;générique;oui;Module GPS
+J10 J11;2;Barrette mâle 1x8 pas 2,54 mm CMS;;générique;oui;D1 mini ESP32
+J12 J13;2;Barrette mâle 1x9 pas 2,54 mm CMS;;générique;oui;ESP32-C3 Zero
+JP4 JP5;2;Cavalier à souder;;aucune pièce;-;Laisser ouverts (JP5 ouvert car le M9N alimente l'antenne)
+TP1 à TP6;6;Point de test;;aucune pièce;-;
+;;;;;;
+HORS CARTE;;;;;;
+-;1;Module D1 mini ESP32;;;déjà en main;Passerelle
+-;1;Module ESP32-C3 Zero;;;déjà en main;Analyseur de trames (facultatif sur la carte finale)
+-;1;Module GPS NEO-M9N 36 x 25 mm;;;déjà en main;
+-;1;Cordon U.FL vers U.FL, 5 à 10 cm;;;à acheter;De J5 au module GPS
+-;4;Vis M3 x 4 mm;;;à acheter;Module GPS sur les entretoises
+-;1;Circuit imprimé 2 couches 109,2 x 72 mm;;fab/imow-passerelle-gerber.zip;à commander;FR-4 1,6 mm, cuivre 35 µm, finition ENIG

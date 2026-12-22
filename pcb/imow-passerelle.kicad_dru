@@ -1,0 +1,5 @@
+(version 1)
+# Les entretoises CMS Würth WA-SMSI ont, par construction, leur pastille au bord du trou.
+(rule "entretoises_cms"
+  (condition "A.memberOfFootprint('H?') || B.memberOfFootprint('H?')")
+  (constraint hole_clearance (min 0mm)))
